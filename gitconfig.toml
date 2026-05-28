@@ -1,0 +1,22 @@
+# Alias pack configuration consumed by bin/git-alias-pack and bin/guard-force-push.
+version = 1
+include_path = '~/.config/git/alias-pack.gitconfig'
+
+[aliases]
+st = 'status --short --branch'
+lg = 'log --oneline --graph --decorate'
+co = 'checkout'
+br = 'branch --sort=-committerdate'
+last = 'log -1 --stat'
+unstage = 'reset HEAD --'
+amend = 'commit --amend --no-edit'
+pushf = 'push --force-with-lease'
+
+[guard]
+protected = ['main', 'master', 'release/*']
+override_env = 'ALLOW_PROTECTED_FORCE'
+remote = 'origin'
+
+[hook]
+mode = 'pre-push'
+script = 'hooks/pre-push'
