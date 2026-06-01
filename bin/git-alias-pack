@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+CONFIG_FILE="${ROOT_DIR}/gitconfig.toml"
+MODE="print"
+TARGET=""
+
+usage() {
+  cat <<'USAGE'
+Usage: git-alias-pack [--print | --write PATH | --check]
+
+  --print       write generated git include file to stdout
+  --write PATH  write generated include file, using include_path when PATH is empty
+  --check       parse gitconfig.toml and exit
+USAGE
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --print)
+      MODE="print"
+      ;;
+    --write)
+      MODE="write"
+      shift
+      TARGET="${1:-}"
+      if [ "$#" -gt 0 ]; then
+        shift
+      fi
+      continue
+      ;;
+    --check)
+      MODE="check"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+python3 - "$CONFIG_FILE" "$MODE" "$TARGET" <<'PY'
+import pathlib
+import sys
+import tomllib
+
+config_path = pathlib.Path(sys.argv[1])
+mode = sys.argv[2]
+target = sys.argv[3]
+
+with config_path.open('rb') as handle:
+    data = tomllib.load(handle)
+
+aliases = data.get('aliases', {})
+guard = data.get('guard', {})
+lines = ['[alias]']
+for name in sorted(aliases):
+    lines.append('    ' + name + ' = ' + aliases[name])
+lines.append('')
+lines.append('[alias-pack]')
+lines.append('    protected = ' + ' '.join(guard.get('protected', [])))
+lines.append('    overrideEnv = ' + guard.get('override_env', 'ALLOW_PROTECTED_FORCE'))
+text = chr(10).join(lines) + chr(10)
+
+if mode == 'check':
+    print(f'ok {config_path.name}')
+    raise SystemExit(0)
+
+if mode == 'print':
+    sys.stdout.write(text)
+    raise SystemExit(0)
+
+if mode != 'write':
+    raise SystemExit(f'unknown mode: {mode}')
+
+destination = target or data.get('include_path', '')
+if not destination:
+    raise SystemExit('missing write target')
+
+path = pathlib.Path(destination).expanduser()
+path.parent.mkdir(parents=True, exist_ok=True)
+previous = path.read_text() if path.exists() else ''
+if previous == text:
+    print(f'unchanged {path}')
+else:
+    path.write_text(text)
+    print(f'wrote {path}')
+PY
